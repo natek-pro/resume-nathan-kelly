@@ -1,5 +1,3 @@
-<!-- Generated from ../resume_source.md. Do not edit; run npm run readme. -->
-
 # Nathan Kelly
 
 **Software & AI Engineer | Data Systems & Technical Leadership**
@@ -130,4 +128,4 @@ Software Engineering · Engineering Management · Technical Product Management �
 
 ---
 
-[Resume Markdown](../portable-resumes/Nathan-Kelly-Resume.md) · [Resume PDF](../portable-resumes/Nathan-Kelly-Resume.pdf) · [Generator and maintenance guide](../docs/generator.md)
+[Web resume](https://natek.pro/resume/) · [Download PDF](https://natek.pro/resume-pdf/)

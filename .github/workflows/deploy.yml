@@ -1,0 +1,92 @@
+name: Deploy public resume
+
+"on":
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deploy:
+    # Ordinary repository maintenance, including the initial cutover, leaves the website alone.
+    if: startsWith(github.event.head_commit.message, 'Publish public resume')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: deploy-public-resume
+      cancel-in-progress: false
+    steps:
+      - name: Check out this exact public release
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          path: release
+          persist-credentials: false
+      - name: Verify the release commit and its three public files
+        working-directory: release
+        run: |
+          assets=(.github/README.md resume/index.html portable-resumes/Nathan-Kelly-Resume.pdf)
+          for asset in "${assets[@]}"; do
+            [[ $(git ls-files --stage -- "$asset" | cut -d ' ' -f 1) == 100644 && -s "$asset" && ! -L "$asset" ]] ||
+              { echo "::error::Expected a nonempty regular release file at $asset."; exit 1; }
+          done
+          digest=$(sha256sum "${assets[@]}" | cut -d ' ' -f 1 | sha256sum | cut -d ' ' -f 1)
+          expected=$(printf 'Publish public resume\n\nResume-Bundle-SHA256: %s\n' "$digest")
+          [[ $(git log -1 --format=%B) == "$expected" ]] || { echo "::error::Public files differ from the release checksums."; exit 1; }
+      - name: Check website credential
+        env:
+          DEPLOY_KEY: ${{ secrets.WEBSITE_DEPLOY_KEY }}
+        run: |
+          [[ -n "$DEPLOY_KEY" ]] || { echo "::error::Configure WEBSITE_DEPLOY_KEY for the website repository."; exit 1; }
+      - name: Check out the website with its repository-scoped key
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: natek-pro/natek.pro
+          ref: main
+          path: website
+          ssh-key: ${{ secrets.WEBSITE_DEPLOY_KEY }}
+      - name: Publish the verified PDF and HTML
+        working-directory: website
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -f resume-pdf/index.html
+          assets=(resume/index.html resume-pdf/Nathan-Kelly-Resume.pdf)
+          for asset in "${assets[@]}"; do
+            [[ $(git ls-files --stage -- "$asset" | cut -d ' ' -f 1) == 100644 && -f "$asset" && ! -L "$asset" ]] ||
+              { echo "::error::Expected a regular website file at $asset."; exit 1; }
+          done
+          install -m 0644 ../release/resume/index.html "${assets[0]}"
+          install -m 0644 ../release/portable-resumes/Nathan-Kelly-Resume.pdf "${assets[1]}"
+          git add -- "${assets[@]}"
+          git show ":${assets[0]}" | cmp - ../release/resume/index.html
+          git show ":${assets[1]}" | cmp - ../release/portable-resumes/Nathan-Kelly-Resume.pdf
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          [[ "$latest" == "$GITHUB_SHA" ]] || { echo "::error::This release has been superseded on main."; exit 1; }
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Deploy public resume $GITHUB_SHA"
+          git push origin HEAD:refs/heads/main
+      - name: Verify the live PDF and HTML
+        working-directory: release
+        run: |
+          html=$(sha256sum resume/index.html | cut -d ' ' -f 1)
+          pdf=$(sha256sum portable-resumes/Nathan-Kelly-Resume.pdf | cut -d ' ' -f 1)
+          for attempt in $(seq 1 25); do
+            query="release=$GITHUB_SHA-$GITHUB_RUN_ATTEMPT-$attempt"
+            if curl -fsSL --max-time 8 "https://natek.pro/resume/?$query" -o "$RUNNER_TEMP/live.html" &&
+               curl -fsSL --max-time 8 "https://natek.pro/resume-pdf/Nathan-Kelly-Resume.pdf?$query" -o "$RUNNER_TEMP/live.pdf" &&
+               [[ $(sha256sum "$RUNNER_TEMP/live.html" | cut -d ' ' -f 1) == "$html" ]] &&
+               [[ $(sha256sum "$RUNNER_TEMP/live.pdf" | cut -d ' ' -f 1) == "$pdf" ]]; then
+              echo 'Verified the live [HTML](https://natek.pro/resume/) and [PDF](https://natek.pro/resume-pdf/Nathan-Kelly-Resume.pdf) against the public release.' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 8
+          done
+          echo "::error::The live website does not yet serve both release files. Check Pages and rerun this job."
+          exit 1

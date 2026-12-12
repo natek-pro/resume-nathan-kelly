@@ -1,22 +1,15 @@
-node_modules/
-tmp/
-.venv/
-__pycache__/
-*.py[cod]
-.DS_Store
-*.log
-.env
-.env.*
-!.env.example
-
-# Local history and downloaded design references; Git tracks new history.
-versions/
-reference/
-
-# Build outputs are CI artifacts, not source history.
-output/
-dist/
-
-# Private local material and decryption identities must never be committed.
-.private/
-*.agekey
+# This checkout holds only the deployment workflow and its public inputs.
+/*
+!/.gitignore
+!/.github/
+/.github/*
+!/.github/README.md
+!/.github/workflows/
+/.github/workflows/*
+!/.github/workflows/deploy.yml
+!/resume/
+/resume/*
+!/resume/index.html
+!/portable-resumes/
+/portable-resumes/*
+!/portable-resumes/Nathan-Kelly-Resume.pdf
